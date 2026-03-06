@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Effectiveness Dashboard</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.6/jstat.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d1d5db;
+      --primary: #2563eb;
+      --accent: #16a34a;
+      --warn: #ea580c;
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .title {
+      margin: 0 0 6px 0;
+      font-size: 28px;
+    }
+    .subtitle {
+      margin: 0 0 20px 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .form-row {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    label {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    input, select {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      background: #fff;
+    }
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      background: #fafafa;
+    }
+    .metric .k {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .metric .v {
+      font-size: 20px;
+      font-weight: 650;
+    }
+    .notice {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 10px;
+      line-height: 1.4;
+    }
+    .warn {
+      color: var(--warn);
+      font-weight: 600;
+    }
+    .chart-title {
+      margin: 0 0 8px 0;
+      font-size: 16px;
+    }
+    .foot {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .method-chip {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 650;
+      border: 1px solid var(--border);
+      background: #f3f4f6;
+      color: #111827;
+    }
+    .method-jeffreys {
+      background: #e0f2fe;
+      border-color: #7dd3fc;
+      color: #075985;
+    }
+    .method-cp {
+      background: #ffedd5;
+      border-color: #fdba74;
+      color: #9a3412;
+    }
+    .method-wilson {
+      background: #dcfce7;
+      border-color: #86efac;
+      color: #166534;
+    }
+    .switch-box {
+      border: 1px dashed var(--border);
+      background: #f9fafb;
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 10px;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .switch-strong {
+      color: #111827;
+      font-weight: 650;
+    }
+    .formula-box {
+      margin-top: 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+    }
+    details {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fafafa;
+      padding: 8px 10px;
+      margin-top: 8px;
+    }
+    summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1f2937;
+    }
+    .formula-text {
+      margin: 8px 0 0 0;
+      font-size: 12px;
+      color: #374151;
+      line-height: 1.4;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #f3f4f6;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    @media (max-width: 900px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 class="title">Model Effectiveness Dashboard</h1>
+    <p class="subtitle">
+      Confidence interval for event detection effectiveness.
+    </p>
+
+    <div class="grid">
+      <section class="card">
+        <div class="form-row">
+          <label for="nInput">Number of instances (n)</label>
+          <input id="nInput" type="number" min="0" step="1" value="20">
+        </div>
+        <div class="form-row">
+          <label for="kInput">Number of positive events detected (k)</label>
+          <input id="kInput" type="number" min="0" step="1" value="14">
+        </div>
+        <div class="form-row">
+          <label for="confInput">Confidence level</label>
+          <input id="confInput" type="number" min="0.5" max="0.999" step="0.001" value="0.80">
+        </div>
+        <div class="form-row">
+          <label for="methodModeInput">Method selection mode</label>
+          <select id="methodModeInput">
+            <option value="auto">Auto policy (n &lt; 30: small-sample, n &gt;= 30: Wilson)</option>
+            <option value="jeffreys">Manual Jeffreys</option>
+            <option value="clopper-pearson">Manual Clopper-Pearson</option>
+            <option value="wilson">Manual Wilson</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="smallMethodInput">Auto-policy small sample method (used only for n &lt; 30)</label>
+          <select id="smallMethodInput">
+            <option value="jeffreys">Jeffreys prior (recommended)</option>
+            <option value="clopper-pearson">Clopper-Pearson (exact)</option>
+          </select>
+        </div>
+
+        <div class="result-grid">
+          <div class="metric">
+            <div class="k">Active method</div>
+            <div id="methodLabel" class="v">Jeffreys</div>
+            <div id="methodChip" class="method-chip method-jeffreys">JEFFREYS</div>
+          </div>
+          <div class="metric">
+            <div class="k">Point estimate (k/n)</div>
+            <div id="pointEstimate" class="v">0.700</div>
+          </div>
+          <div class="metric">
+            <div class="k">Lower CI bound</div>
+            <div id="lowerBound" class="v">0.557</div>
+          </div>
+          <div class="metric">
+            <div class="k">Upper CI bound</div>
+            <div id="upperBound" class="v">0.819</div>
+          </div>
+        </div>
+        <div id="switchBox" class="switch-box">
+          <span class="switch-strong">Policy switch view:</span>
+          n is below 30, so small-sample method is active.
+        </div>
+        <p id="validationMessage" class="notice"></p>
+      </section>
+
+      <section class="card">
+        <h3 class="chart-title">Current Confidence Interval</h3>
+        <svg id="intervalChart" width="100%" height="160"></svg>
+        <p class="foot">Interval bar shows the selected method CI and the point estimate marker.</p>
+        <div class="formula-box">
+          <h3 class="chart-title">Method Formulas (click to expand/collapse)</h3>
+          <details>
+            <summary>Jeffreys confidence interval</summary>
+            <p class="formula-text">
+              Prior: <code>p ~ Beta(0.5, 0.5)</code><br>
+              Posterior: <code>p | data ~ Beta(k + 0.5, n - k + 0.5)</code><br>
+              Equal-tailed bounds use <code>tail = (1 - C)/2</code>:<br>
+              <code>Lower = BetaInv(tail, k + 0.5, n - k + 0.5)</code><br>
+              <code>Upper = BetaInv(1 - tail, k + 0.5, n - k + 0.5)</code>.
+            </p>
+          </details>
+          <details>
+            <summary>Clopper-Pearson confidence interval</summary>
+            <p class="formula-text">
+              Exact equal-tailed bounds with <code>tail = (1 - C)/2</code>:<br>
+              if <code>k = 0</code>, then <code>Lower = 0</code>,
+              else <code>Lower = BetaInv(tail, k, n - k + 1)</code><br>
+              if <code>k = n</code>, then <code>Upper = 1</code>,
+              else <code>Upper = BetaInv(1 - tail, k + 1, n - k)</code>.
+            </p>
+          </details>
+          <details>
+            <summary>Wilson confidence interval</summary>
+            <p class="formula-text">
+              Let <code>p_hat = k/n</code> and <code>z = Phi^-1(1 - (1 - C)/2)</code>.<br>
+              <code>
+                Lower = (p_hat + z^2/(2n) - z * sqrt((p_hat*(1-p_hat) + z^2/(4n))/n)) / (1 + z^2/n)
+              </code><br>
+              <code>
+                Upper = (p_hat + z^2/(2n) + z * sqrt((p_hat*(1-p_hat) + z^2/(4n))/n)) / (1 + z^2/n)
+              </code>
+            </p>
+          </details>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    function clamp01(x) {
+      return Math.max(0, Math.min(1, x));
+    }
+
+    function fmt(x, digits = 3) {
+      if (!Number.isFinite(x)) return "NA";
+      return x.toFixed(digits);
+    }
+
+    function jeffreysLower(n, k, tail) {
+      if (n === 0) return 0;
+      return jStat.beta.inv(tail, k + 0.5, n - k + 0.5);
+    }
+
+    function jeffreysUpper(n, k, tail) {
+      if (n === 0) return 1;
+      return jStat.beta.inv(1 - tail, k + 0.5, n - k + 0.5);
+    }
+
+    function clopperPearsonLower(n, k, tail) {
+      if (n === 0 || k === 0) return 0;
+      return jStat.beta.inv(tail, k, n - k + 1);
+    }
+
+    function clopperPearsonUpper(n, k, tail) {
+      if (n === 0 || k === n) return 1;
+      return jStat.beta.inv(1 - tail, k + 1, n - k);
+    }
+
+    function wilsonBounds(n, k, confidence) {
+      if (n === 0) return { lower: 0, upper: 1 };
+      const p = k / n;
+      const z = jStat.normal.inv(1 - (1 - confidence) / 2, 0, 1);
+      const z2 = z * z;
+      const denom = 1 + z2 / n;
+      const center = p + z2 / (2 * n);
+      const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n);
+      return {
+        lower: clamp01((center - margin) / denom),
+        upper: clamp01((center + margin) / denom)
+      };
+    }
+
+    function methodDisplayName(methodKey) {
+      if (methodKey === "jeffreys") return "Jeffreys";
+      if (methodKey === "clopper-pearson") return "Clopper-Pearson";
+      if (methodKey === "wilson") return "Wilson";
+      return "Unknown";
+    }
+
+    function resolveMethodKey(n, methodMode, smallMethod) {
+      if (methodMode === "auto") {
+        if (n < 30) return smallMethod;
+        return "wilson";
+      }
+      return methodMode;
+    }
+
+    function intervalBounds(n, k, confidence, methodKey) {
+      const tail = (1 - confidence) / 2;
+      if (methodKey === "clopper-pearson") {
+        return {
+          lower: clopperPearsonLower(n, k, tail),
+          upper: clopperPearsonUpper(n, k, tail)
+        };
+      }
+      if (methodKey === "jeffreys") {
+        return {
+          lower: jeffreysLower(n, k, tail),
+          upper: jeffreysUpper(n, k, tail)
+        };
+      }
+      return wilsonBounds(n, k, confidence);
+    }
+
+    function readInputs() {
+      const n = Number(document.getElementById("nInput").value);
+      const k = Number(document.getElementById("kInput").value);
+      const confidence = Number(document.getElementById("confInput").value);
+      const methodMode = document.getElementById("methodModeInput").value;
+      const smallMethod = document.getElementById("smallMethodInput").value;
+      return { n, k, confidence, methodMode, smallMethod };
+    }
+
+    function validate(n, k, confidence) {
+      if (!Number.isInteger(n) || n < 0) return "n must be an integer >= 0.";
+      if (!Number.isInteger(k) || k < 0) return "k must be an integer >= 0.";
+      if (k > n) return "k cannot be larger than n.";
+      if (!(confidence > 0 && confidence < 1)) return "confidence must be between 0 and 1.";
+      if (n === 0) return "Insufficient data: n = 0. Lower bound shown as 0.";
+      return "";
+    }
+
+    function drawIntervalChart(pointEstimate, lower, upper) {
+      const svg = d3.select("#intervalChart");
+      svg.selectAll("*").remove();
+
+      const width = svg.node().getBoundingClientRect().width;
+      const height = 160;
+      const margin = { top: 24, right: 24, bottom: 30, left: 24 };
+      const innerW = width - margin.left - margin.right;
+      const innerH = height - margin.top - margin.bottom;
+
+      const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+      const x = d3.scaleLinear().domain([0, 1]).range([0, innerW]);
+
+      g.append("rect")
+        .attr("x", 0)
+        .attr("y", innerH / 2 - 14)
+        .attr("width", innerW)
+        .attr("height", 28)
+        .attr("fill", "#eef2ff")
+        .attr("stroke", "#c7d2fe");
+
+      g.append("rect")
+        .attr("x", x(lower))
+        .attr("y", innerH / 2 - 14)
+        .attr("width", Math.max(0, x(upper) - x(lower)))
+        .attr("height", 28)
+        .attr("fill", "#bbf7d0")
+        .attr("stroke", "#86efac");
+
+      g.append("line")
+        .attr("x1", x(pointEstimate))
+        .attr("x2", x(pointEstimate))
+        .attr("y1", innerH / 2 - 20)
+        .attr("y2", innerH / 2 + 20)
+        .attr("stroke", "#1d4ed8")
+        .attr("stroke-width", 3);
+
+      g.append("text")
+        .attr("x", x(lower))
+        .attr("y", innerH / 2 - 20)
+        .attr("text-anchor", "start")
+        .attr("fill", "#166534")
+        .style("font-size", "12px")
+        .text("Lower: " + fmt(lower));
+
+      g.append("text")
+        .attr("x", x(upper))
+        .attr("y", innerH / 2 - 20)
+        .attr("text-anchor", "end")
+        .attr("fill", "#166534")
+        .style("font-size", "12px")
+        .text("Upper: " + fmt(upper));
+
+      g.append("text")
+        .attr("x", x(pointEstimate))
+        .attr("y", innerH / 2 + 38)
+        .attr("text-anchor", "middle")
+        .attr("fill", "#1d4ed8")
+        .style("font-size", "12px")
+        .text("Point: " + fmt(pointEstimate));
+
+      g.append("g")
+        .attr("transform", `translate(0, ${innerH - 6})`)
+        .call(d3.axisBottom(x).ticks(5).tickFormat(d3.format(".0%")));
+    }
+
+    function update() {
+      const { n, k, confidence, methodMode, smallMethod } = readInputs();
+      const msg = validate(n, k, confidence);
+      const validationEl = document.getElementById("validationMessage");
+      const switchBoxEl = document.getElementById("switchBox");
+      const smallMethodInputEl = document.getElementById("smallMethodInput");
+
+      if (msg) {
+        validationEl.innerHTML = msg.includes("Insufficient") ? msg : `<span class="warn">${msg}</span>`;
+      } else {
+        validationEl.textContent = "";
+      }
+
+      smallMethodInputEl.disabled = methodMode !== "auto";
+
+      if (!Number.isInteger(n) || !Number.isInteger(k) || n < 0 || k < 0 || k > n || !(confidence > 0 && confidence < 1)) {
+        return;
+      }
+
+      const methodKey = resolveMethodKey(n, methodMode, smallMethod);
+      const method = methodDisplayName(methodKey);
+      const pHat = n === 0 ? 0 : k / n;
+      const interval = intervalBounds(n, k, confidence, methodKey);
+      const lower = interval.lower;
+      const upper = interval.upper;
+
+      document.getElementById("methodLabel").textContent = method;
+      const methodChipEl = document.getElementById("methodChip");
+      methodChipEl.textContent = method.toUpperCase();
+      methodChipEl.className = "method-chip " + (methodKey === "wilson" ? "method-wilson" : (methodKey === "clopper-pearson" ? "method-cp" : "method-jeffreys"));
+      document.getElementById("pointEstimate").textContent = fmt(pHat);
+      document.getElementById("lowerBound").textContent = fmt(lower);
+      document.getElementById("upperBound").textContent = fmt(upper);
+
+      if (methodMode === "auto") {
+        if (n < 30) {
+          switchBoxEl.innerHTML = "<span class='switch-strong'>Policy switch view:</span> n = " + n +
+            " is below 30. Active method: " + methodDisplayName(smallMethod) + ". " +
+            "At n >= 30 this will switch to Wilson automatically.";
+        } else {
+          switchBoxEl.innerHTML = "<span class='switch-strong'>Policy switch view:</span> n = " + n +
+            " is 30 or above. Active method switched to Wilson.";
+        }
+      } else {
+        switchBoxEl.innerHTML = "<span class='switch-strong'>Manual mode:</span> Active method is locked to " +
+          method + " regardless of sample size.";
+      }
+
+      drawIntervalChart(pHat, lower, upper);
+    }
+
+    ["nInput", "kInput", "confInput", "methodModeInput", "smallMethodInput"].forEach(function(id) {
+      document.getElementById(id).addEventListener("input", update);
+      document.getElementById(id).addEventListener("change", update);
+    });
+
+    window.addEventListener("resize", update);
+    update();
+  </script>
+</body>
+</html>
